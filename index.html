@@ -1,0 +1,1132 @@
+<meta charset="utf-8">
+<title>Traçage d'implantation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#13161b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Traçage">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style id="app-style">
+/* Layout : barre d'outils fixe en haut, puis soit le tableau de traçage (défile), soit le plan (remplit l'écran). Sombre par défaut, comme une régie. */
+:root {
+  --bg: #13161b;
+  --panel: #1b1f26;
+  --panel-2: #222731;
+  --line: #2d333e;
+  --fg: #e7e9ee;
+  --muted: #98a0ad;
+  --accent: #f0b429;
+  --accent-ink: #1a1405;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --fosse: rgba(120, 150, 210, 0.07);
+  --geo: #5f6877;
+  --sym-tri: #f0b429;
+  --sym-circ: #4fc3d9;
+  --sym-box: #f2766b;
+  --sym-other: #b9a3f2;
+  --danger: #f2766b;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eef0f3; --line: #d8dce2; --fg: #171a20; --muted: #5a6170;
+    --accent: #a86f00; --accent-ink: #ffffff; --accent-soft: rgba(168, 111, 0, 0.12); --fosse: rgba(40, 80, 170, 0.06);
+    --geo: #9aa2ae; --sym-tri: #a86f00; --sym-circ: #0a7c90; --sym-box: #c2412f; --sym-other: #6b4fc4; --danger: #c2412f;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eef0f3; --line: #d8dce2; --fg: #171a20; --muted: #5a6170;
+  --accent: #a86f00; --accent-ink: #ffffff; --accent-soft: rgba(168, 111, 0, 0.12); --fosse: rgba(40, 80, 170, 0.06);
+  --geo: #9aa2ae; --sym-tri: #a86f00; --sym-circ: #0a7c90; --sym-box: #c2412f; --sym-other: #6b4fc4; --danger: #c2412f;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 14px/1.45 var(--font-body);
+  -webkit-text-size-adjust: 100%;
+}
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+/* Barre du haut */
+.topbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.brand h1 {
+  margin: 0; font: 700 22px/1 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase;
+}
+.brand h1 span { color: var(--accent); }
+.file-chip {
+  font: 500 12px/1.2 var(--font-mono); color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40ch;
+}
+.file-chip.demo { color: var(--accent); }
+.spacer { flex: 1 1 auto; }
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--panel-2); font-weight: 500; white-space: nowrap; min-height: 36px;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.btn .k { font-family: var(--font-mono); font-size: 12px; opacity: .8; }
+
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 7px 14px; min-height: 36px; font-weight: 500; }
+.seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+/* Bandeau infos */
+.subbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  padding-block: 8px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--line); background: var(--bg);
+}
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
+.legend b { font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
+.sym { font-family: var(--font-mono); font-weight: 500; }
+.sym-tri { color: var(--sym-tri); } .sym-circ { color: var(--sym-circ); } .sym-box { color: var(--sym-box); }
+.sym-other, .sym-dot, .sym-dia, .sym-star { color: var(--sym-other); }
+.selinfo {
+  font-size: 13px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.selinfo strong { color: var(--fg); font-family: var(--font-mono); }
+
+.banner {
+  margin: 12px max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+  padding: 10px 14px; border-radius: 6px; border: 1px dashed var(--accent);
+  background: var(--accent-soft); font-size: 13px;
+}
+.banner.error { border-color: var(--danger); background: transparent; color: var(--danger); }
+
+/* Réglages */
+.settings {
+  border-bottom: 1px solid var(--line); background: var(--panel);
+  padding-block: 12px 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 22px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field > span, .group-title {
+  font: 600 12px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+}
+.field input[type="number"], .field select, .rule input, .rule select {
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; min-height: 34px; width: 100%;
+}
+.pair { display: flex; gap: 8px; }
+.checks { display: flex; flex-direction: column; gap: 4px; max-height: 168px; overflow: auto; padding-right: 4px; }
+.checks label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.checks label small { color: var(--muted); font-family: var(--font-mono); margin-left: auto; }
+.rule { display: grid; grid-template-columns: 1fr 70px; gap: 6px; margin-bottom: 6px; }
+.hint { font-size: 12px; color: var(--muted); }
+
+/* Contenu principal */
+main { flex: 1 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.view-table { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.table-scroll { overflow-x: auto; padding-block: 14px 28px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+table.trace {
+  border-collapse: collapse; margin: 0 auto; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+table.trace th, table.trace td { border: 1px solid var(--line); padding: 0; height: 26px; }
+table.trace thead th {
+  font: 600 13px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+  padding: 8px 10px; background: var(--panel); position: sticky; top: 0; z-index: 1;
+}
+table.trace thead th.ycol { color: var(--fg); }
+table.trace thead th.side-l { text-align: right; }
+table.trace thead th.side-r { text-align: left; }
+td.ycell {
+  font-family: var(--font-mono); font-weight: 500; text-align: center; padding: 0 12px; min-width: 84px;
+  background: var(--panel-2); color: var(--fg);
+}
+tr.fosse td { background-color: var(--fosse); }
+tr.fosse td.ycell { background: var(--panel-2); }
+tr.nez td { border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); }
+tr.nez td.ycell { color: var(--accent); }
+td.pt { padding: 0; }
+td.pt button {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; min-height: 26px;
+  padding: 2px 10px; border: 0; background: transparent; text-align: left; white-space: nowrap;
+}
+td.l button { justify-content: flex-end; }
+td.pt button:hover { background: var(--accent-soft); }
+td.pt.sel button { background: var(--accent); color: var(--accent-ink); }
+td.pt.sel .sym { color: inherit; }
+td.pt .nm { font-weight: 600; }
+td.pt .xv { font-family: var(--font-mono); font-size: 12px; }
+td.empty { min-width: 24px; }
+.zone-label td {
+  border: 0; height: auto; padding: 10px 0 4px; font: 600 12px/1 var(--font-display); letter-spacing: .14em;
+  text-transform: uppercase; color: var(--muted); text-align: center; background: transparent !important;
+}
+
+.empty-state { padding: 40px 16px; text-align: center; color: var(--muted); }
+
+/* Plan */
+.view-plan { flex: 1 1 auto; min-height: 0; display: flex; }
+.plan-wrap { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+.plan-bar {
+  display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center;
+  padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px;
+}
+.plan-bar label { display: inline-flex; gap: 6px; align-items: center; }
+.plan-bar .btn { min-height: 32px; padding: 5px 10px; }
+.plan-sel { color: var(--muted); font-size: 13px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.plan-sel strong { color: var(--fg); font-family: var(--font-mono); }
+.plan-stage { position: relative; flex: 1 1 auto; min-height: 240px; overflow: hidden; }
+.plan-svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.plan-svg.dragging { cursor: grabbing; }
+.plan-svg .geo path { fill: none; stroke: var(--geo); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plan-svg.nogeo .geo { display: none; }
+.plan-svg.nolabels .lbl { display: none; }
+.plan-svg .axis { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 8 6; vector-effect: non-scaling-stroke; fill: none; opacity: .8; }
+.plan-svg .zone { fill: var(--muted); font-family: var(--font-display); font-weight: 700; letter-spacing: .15em; text-transform: uppercase; opacity: .7; }
+.plan-svg .pt { cursor: pointer; }
+.plan-svg .pt .mk { fill: var(--bg); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.plan-svg .pt .mk-line { stroke-width: 2; vector-effect: non-scaling-stroke; fill: none; }
+.plan-svg .pt.sym-tri .mk, .plan-svg .pt.sym-tri .mk-line { stroke: var(--sym-tri); }
+.plan-svg .pt.sym-circ .mk, .plan-svg .pt.sym-circ .mk-line { stroke: var(--sym-circ); }
+.plan-svg .pt.sym-box .mk, .plan-svg .pt.sym-box .mk-line { stroke: var(--sym-box); }
+.plan-svg .pt.sym-other .mk, .plan-svg .pt.sym-other .mk-line { stroke: var(--sym-other); }
+.plan-svg .pt .lbl { fill: var(--fg); font-family: var(--font-mono); font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.plan-svg .pt .halo { fill: none; stroke: none; }
+.plan-svg .pt.sel .halo { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.plan-svg .pt.sel .lbl { fill: var(--accent); }
+.rotate-hint {
+  display: none; position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 6px 14px; font-size: 12px; color: var(--muted); pointer-events: none;
+}
+@media (orientation: portrait) and (max-width: 700px) { .rotate-hint { display: block; } }
+.plan-wrap:fullscreen { width: 100vw; height: 100vh; }
+
+body.popup .plan-wrap { height: 100vh; }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 13px; z-index: 50;
+  max-width: calc(100% - 32px);
+}
+.dropzone::after {
+  content: "Dépose ton fichier .dxf"; position: fixed; inset: 10px; border: 2px dashed var(--accent); border-radius: 12px;
+  display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent);
+  font: 700 28px var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); z-index: 60;
+}
+.loading { opacity: .5; pointer-events: none; }
+
+@media (max-width: 640px) {
+  .brand h1 { font-size: 19px; }
+  .file-chip { max-width: 100%; flex-basis: 100%; order: 3; }
+  table.trace { font-size: 12px; }
+  td.pt button { padding: 2px 6px; gap: 4px; }
+  td.ycell { min-width: 70px; padding: 0 8px; }
+}
+@media (max-width: 640px), (max-height: 520px) {
+  #btnPopup { display: none !important; }
+  body.plan-mode .subbar, body.plan-mode .settings, body.plan-mode #bannerHost { display: none !important; }
+}
+@media (max-height: 520px) {
+  body.plan-mode .topbar .actions, body.plan-mode .file-chip { display: none !important; }
+  body.plan-mode .topbar { padding-block: 4px; }
+  body.plan-mode .brand h1 { font-size: 16px; }
+  body.plan-mode .plan-bar { padding-block: 4px; }
+  body.plan-mode .plan-bar .btn, body.plan-mode .seg button { min-height: 30px; padding-block: 3px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  :root { --bg: #fff; --panel: #fff; --panel-2: #f0f0f0; --line: #999; --fg: #000; --muted: #333; --accent: #000; --accent-soft: transparent; --fosse: #f6f6f6;
+    --sym-tri: #000; --sym-circ: #000; --sym-box: #000; --sym-other: #000; color-scheme: light; }
+  .topbar .actions, .subbar .selinfo, .settings, .seg, .banner, .no-print, .view-plan { display: none !important; }
+  .app, main, .view-table { display: block; height: auto; overflow: visible; }
+  .table-scroll { overflow: visible; padding: 0; }
+  table.trace { font-size: 9pt; }
+  table.trace thead th { position: static; }
+}
+</style>
+
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <h1>Traçage<span>.</span></h1>
+    </div>
+    <div class="file-chip" id="fileChip"></div>
+    <div class="spacer"></div>
+    <div class="seg no-print" role="tablist" aria-label="Vue">
+      <button role="tab" id="tabTable" aria-selected="true">Tableau</button>
+      <button role="tab" id="tabPlan" aria-selected="false">Plan</button>
+    </div>
+    <div class="actions" style="display:flex;flex-wrap:wrap;gap:8px">
+      <button class="btn" id="btnInstall" hidden>Installer l'app</button>
+      <button class="btn" id="btnPopup" title="Ouvre le plan dans une deuxième fenêtre, à poser sur un autre écran">Plan dans une fenêtre ↗</button>
+      <button class="btn" id="btnSettings" aria-pressed="false" aria-controls="settings">Réglages</button>
+      <label class="btn primary" for="fileInput">Importer un DXF</label>
+      <input type="file" id="fileInput" accept=".dxf,.DXF" hidden>
+    </div>
+  </header>
+
+  <section class="settings" id="settings" hidden>
+    <div class="settings-grid">
+      <div class="field">
+        <span>Origine (0,0) du plan, en m</span>
+        <div class="pair">
+          <input type="number" id="setOx" step="0.01" aria-label="Décalage X" placeholder="X">
+          <input type="number" id="setOy" step="0.01" aria-label="Décalage Y" placeholder="Y">
+        </div>
+        <div class="hint">Le point du plan qui devient 0 : nez de scène, dans l'axe.</div>
+      </div>
+      <div class="field">
+        <span>Lignes du tableau</span>
+        <select id="setRound">
+          <option value="0.001">Regrouper au mm</option>
+          <option value="0.005">Regrouper à 5 mm</option>
+          <option value="0.01">Regrouper au cm</option>
+          <option value="0.05">Regrouper à 5 cm</option>
+        </select>
+        <span style="margin-top:8px">Unité du dessin</span>
+        <select id="setUnit">
+          <option value="auto">Automatique</option>
+          <option value="0.001">Millimètre</option>
+          <option value="0.01">Centimètre</option>
+          <option value="1">Mètre</option>
+        </select>
+      </div>
+      <div class="field">
+        <span>Nom du point lu dans</span>
+        <select id="setNameAttr"></select>
+        <span style="margin-top:8px">Type (symbole) lu dans</span>
+        <select id="setTypeAttr"></select>
+      </div>
+      <div class="field">
+        <span class="group-title">Catégories</span>
+        <div class="checks" id="setCats"></div>
+      </div>
+      <div class="field">
+        <span class="group-title">Calques</span>
+        <div class="checks" id="setLayers"></div>
+      </div>
+      <div class="field">
+        <span class="group-title">Symboles (le texte du type contient…)</span>
+        <div id="setRules"></div>
+        <button class="btn" id="btnAddRule" style="align-self:flex-start">Ajouter une règle</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="subbar">
+    <div class="legend" id="legend"></div>
+    <div class="spacer"></div>
+    <div class="selinfo" id="selInfo">Touche un point pour voir son détail.</div>
+    <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="btnCopyGrid" title="Copie le tableau, à coller dans Excel ou Numbers">Copier le tableau</button>
+      <button class="btn" id="btnCopyList" title="Copie la liste des points : nom, type, X, Y">Copier la liste</button>
+      <button class="btn" id="btnCsv" hidden>CSV</button>
+      <button class="btn" id="btnPrint" hidden>Imprimer</button>
+    </div>
+  </div>
+
+  <div id="bannerHost"></div>
+
+  <main>
+    <div class="view-table" id="viewTable">
+      <div class="table-scroll" id="tableHost"></div>
+    </div>
+    <div class="view-plan" id="viewPlan" hidden></div>
+  </main>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script type="text/plain" id="parser-src">
+function parseDXF(text) {
+  var L = text.split(/\r\n|\n|\r/);
+  var n = L.length - 1;
+  var section = null, block = null;
+  var blocks = new Map(), ms = [], layerInfo = new Map();
+  var cur = null, lastIns = null, lastPoly = null, insunits = 0, version = '';
+  function g(e, code, def) { for (var k = e.s; k < e.e; k += 2) { if (L[k].trim() === code) return L[k + 1]; } return def; }
+  function num(e, code, def) { var v = g(e, code, null); if (v === null) return def; var f = parseFloat(v); return isNaN(f) ? def : f; }
+  function str(e, code) { var v = g(e, code, ''); return v == null ? '' : v.trim(); }
+  function close(e) {
+    var t = e.t;
+    if (t === 'SECTION') {
+      section = str(e, '2');
+      if (section === 'HEADER') {
+        for (var k = e.s; k < e.e - 2; k += 2) {
+          if (L[k].trim() === '9') {
+            var nm = L[k + 1].trim();
+            if (nm === '$INSUNITS') insunits = parseInt(L[k + 3], 10) || 0;
+            if (nm === '$ACADVER') version = L[k + 3].trim();
+          }
+        }
+      }
+      return;
+    }
+    if (t === 'ENDSEC') { section = null; return; }
+    if (t === 'BLOCK') { block = str(e, '2'); blocks.set(block, { bx: num(e, '10', 0), by: num(e, '20', 0), ents: [], attdefs: null }); lastIns = null; lastPoly = null; return; }
+    if (t === 'ENDBLK') { block = null; return; }
+    if (t === 'LAYER' && section === 'TABLES') { layerInfo.set(str(e, '2'), { color: parseInt(g(e, '62', '7'), 10), flags: parseInt(g(e, '70', '0'), 10) }); return; }
+    if (t === 'ATTRIB') { if (lastIns) lastIns.attrs[str(e, '2')] = str(e, '1'); return; }
+    if (t === 'VERTEX') { if (lastPoly) lastPoly.verts.push(e); return; }
+    if (t === 'SEQEND') { lastIns = null; lastPoly = null; return; }
+    var target = null;
+    if (section === 'BLOCKS' && block !== null) target = blocks.get(block).ents;
+    else if (section === 'ENTITIES') { if (str(e, '67') === '1') { lastIns = null; lastPoly = null; return; } target = ms; }
+    lastIns = null; lastPoly = null;
+    if (!target) return;
+    if (t === 'INSERT') { e.attrs = {}; if (str(e, '66') === '1') lastIns = e; }
+    if (t === 'POLYLINE') { e.verts = []; lastPoly = e; }
+    target.push(e);
+  }
+  for (var k = 0; k < n; k += 2) {
+    if (L[k].trim() === '0') {
+      if (cur) { cur.e = k; close(cur); }
+      var t = L[k + 1].trim();
+      if (t === 'EOF') { cur = null; break; }
+      cur = { t: t, s: k + 2, e: 0 };
+    }
+  }
+  if (cur) { cur.e = n; close(cur); }
+
+  function mul(A, B) { return [A[0]*B[0]+A[2]*B[1], A[1]*B[0]+A[3]*B[1], A[0]*B[2]+A[2]*B[3], A[1]*B[2]+A[3]*B[3], A[0]*B[4]+A[2]*B[5]+A[4], A[1]*B[4]+A[3]*B[5]+A[5]]; }
+  var FLIP = [-1, 0, 0, 1, 0, 0];
+  function ocs(e, M) { return num(e, '230', 1) < 0 ? mul(M, FLIP) : M; }
+  var paths = new Map(), layerCounts = new Map();
+  var ext = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  // Allègement : coordonnées arrondies à 5 mm, détails < 25 mm ignorés, tracés en double supprimés.
+  var Q = 0, MINSZ = 0, seen = new Map();
+  function emit(layer, M, pts, closed) {
+    if (pts.length < 4) return;
+    if (!Q) { var uf = { 1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1 }[insunits] || 0.001; Q = 0.005 / uf; MINSZ = 0.025 / uf; }
+    var xs = [], x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (var i = 0; i < pts.length; i += 2) {
+      var x = M[0]*pts[i] + M[2]*pts[i+1] + M[4], y = M[1]*pts[i] + M[3]*pts[i+1] + M[5];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      xs.push(x, y);
+    }
+    if (x1 - x0 < MINSZ && y1 - y0 < MINSZ) return;
+    if (x0 < ext.minX) ext.minX = x0; if (x1 > ext.maxX) ext.maxX = x1;
+    if (y0 < ext.minY) ext.minY = y0; if (y1 > ext.maxY) ext.maxY = y1;
+    var s = '', px = null, py = null, np = 0;
+    for (var j = 0; j < xs.length; j += 2) {
+      var qx = Math.round(xs[j] / Q) * Q, qy = Math.round(-xs[j + 1] / Q) * Q;
+      qx = Math.round(qx * 1000) / 1000; qy = Math.round(qy * 1000) / 1000;
+      if (qx === px && qy === py) continue;
+      s += (np ? 'L' : 'M') + qx + ' ' + qy; px = qx; py = qy; np++;
+    }
+    if (np < 2) return;
+    if (closed) s += 'Z';
+    var set = seen.get(layer); if (!set) { set = new Set(); seen.set(layer, set); }
+    if (set.has(s)) return;
+    set.add(s);
+    var a = paths.get(layer); if (!a) { a = []; paths.set(layer, a); }
+    a.push(s);
+  }
+  function arcPts(cx, cy, r, a0, a1) {
+    var sweep = a1 - a0; var seg = Math.max(6, Math.ceil(Math.abs(sweep) / (Math.PI / 18)));
+    var p = [];
+    for (var i = 0; i <= seg; i++) { var a = a0 + sweep * i / seg; p.push(cx + r * Math.cos(a), cy + r * Math.sin(a)); }
+    return p;
+  }
+  function bulgePts(vs, closed) {
+    var p = [], m = vs.length;
+    for (var i = 0; i < m; i++) {
+      var v = vs[i]; p.push(v[0], v[1]);
+      if (i === m - 1 && !closed) break;
+      var w = vs[(i + 1) % m], b = v[2];
+      if (Math.abs(b) > 1e-9) {
+        var th = 4 * Math.atan(b), dx = w[0] - v[0], dy = w[1] - v[1], c = Math.hypot(dx, dy);
+        if (c > 0) {
+          var r = c / (2 * Math.sin(th / 2)), ang = Math.atan2(dy, dx) + Math.PI / 2 - th / 2;
+          var cx = v[0] + r * Math.cos(ang), cy = v[1] + r * Math.sin(ang);
+          var a0 = Math.atan2(v[1] - cy, v[0] - cx), seg = Math.max(4, Math.ceil(Math.abs(th) / (Math.PI / 18)));
+          var rr = Math.abs(r);
+          for (var j = 1; j < seg; j++) { var a = a0 + th * j / seg; p.push(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+        }
+      }
+    }
+    return p;
+  }
+  function deBoor(deg, U, P, t) {
+    var nC = P.length / 2, k = deg;
+    while (k < nC - 1 && !(t >= U[k] && t < U[k + 1])) k++;
+    var d = [];
+    for (var j = 0; j <= deg; j++) { var idx = j + k - deg; d.push([P[idx * 2], P[idx * 2 + 1]]); }
+    for (var r = 1; r <= deg; r++) {
+      for (var j2 = deg; j2 >= r; j2--) {
+        var den = U[j2 + 1 + k - r] - U[j2 + k - deg]; var al = den ? (t - U[j2 + k - deg]) / den : 0;
+        d[j2] = [(1 - al) * d[j2 - 1][0] + al * d[j2][0], (1 - al) * d[j2 - 1][1] + al * d[j2][1]];
+      }
+    }
+    return d[deg];
+  }
+  function splinePts(e) {
+    var deg = parseInt(g(e, '71', '3'), 10) || 3, U = [], P = [], F = [];
+    for (var k = e.s; k < e.e; k += 2) {
+      var c = L[k].trim(), v = parseFloat(L[k + 1]);
+      if (c === '40') U.push(v); else if (c === '10') P.push(v); else if (c === '20') P.push(v);
+      else if (c === '11') F.push(v); else if (c === '21') F.push(v);
+    }
+    var nC = P.length / 2;
+    if (nC > deg && U.length === nC + deg + 1) {
+      var t0 = U[deg], t1 = U[nC], seg = Math.min(400, nC * 8), out = [];
+      for (var i = 0; i <= seg; i++) {
+        var tt = t0 + (t1 - t0) * i / seg; if (i === seg) { out.push(P[P.length - 2], P[P.length - 1]); break; }
+        var q = deBoor(deg, U, P, tt); out.push(q[0], q[1]);
+      }
+      return out;
+    }
+    return F.length >= 4 ? F : P;
+  }
+  function layerHidden(name) { var li = layerInfo.get(name); return li ? (li.color < 0 || (li.flags & 1)) : false; }
+  var points = [], tagCounts = {};
+  function attdefsOf(name) {
+    var b = blocks.get(name); if (!b) return {};
+    if (!b.attdefs) { b.attdefs = {}; for (var i = 0; i < b.ents.length; i++) { var d = b.ents[i]; if (d.t === 'ATTDEF') b.attdefs[str(d, '2')] = str(d, '1'); } }
+    return b.attdefs;
+  }
+  function walk(list, M, parentLayer, depth, stack) {
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i], t = e.t;
+      var lay = str(e, '8') || '0'; if (lay === '0' && parentLayer) lay = parentLayer;
+      if (str(e, '60') === '1') continue;
+      var hidden = layerHidden(lay);
+      if (t === 'INSERT' || t === 'DIMENSION') {
+        var name = str(e, '2'), b = blocks.get(name);
+        if (!b || depth > 24 || stack.indexOf(name) >= 0) continue;
+        var Mi;
+        if (t === 'INSERT') {
+          var x = num(e, '10', 0), y = num(e, '20', 0), sx = num(e, '41', 1), sy = num(e, '42', 1), r = num(e, '50', 0) * Math.PI / 180;
+          var c = Math.cos(r), s = Math.sin(r);
+          var loc = mul([c * sx, s * sx, -s * sy, c * sy, x, y], [1, 0, 0, 1, -b.bx, -b.by]);
+          Mi = mul(ocs(e, M), loc);
+          var defs = attdefsOf(name), attrs = {}, any = false, tg;
+          for (tg in defs) { attrs[tg] = defs[tg]; any = true; }
+          for (tg in e.attrs) { attrs[tg] = e.attrs[tg]; any = true; }
+          if (any) {
+            for (tg in attrs) if (attrs[tg]) tagCounts[tg] = (tagCounts[tg] || 0) + 1;
+            points.push({ attrs: attrs, x: Mi[0] * b.bx + Mi[2] * b.by + Mi[4], y: Mi[1] * b.bx + Mi[3] * b.by + Mi[5], layer: lay, block: name });
+          }
+        } else { Mi = M; }
+        walk(b.ents, Mi, lay, depth + 1, stack.concat([name]));
+        continue;
+      }
+      if (hidden) continue;
+      var before = paths.has(lay) ? paths.get(lay).length : 0;
+      if (t === 'LINE') emit(lay, M, [num(e, '10', 0), num(e, '20', 0), num(e, '11', 0), num(e, '21', 0)], false);
+      else if (t === 'CIRCLE') emit(lay, ocs(e, M), arcPts(num(e, '10', 0), num(e, '20', 0), num(e, '40', 0), 0, Math.PI * 2), true);
+      else if (t === 'ARC') {
+        var a0 = num(e, '50', 0) * Math.PI / 180, a1 = num(e, '51', 0) * Math.PI / 180; if (a1 <= a0) a1 += Math.PI * 2;
+        emit(lay, ocs(e, M), arcPts(num(e, '10', 0), num(e, '20', 0), num(e, '40', 0), a0, a1), false);
+      } else if (t === 'LWPOLYLINE') {
+        var vs = [], v = null;
+        for (var k = e.s; k < e.e; k += 2) {
+          var cc = L[k].trim();
+          if (cc === '10') { v = [parseFloat(L[k + 1]), 0, 0]; vs.push(v); }
+          else if (cc === '20' && v) v[1] = parseFloat(L[k + 1]);
+          else if (cc === '42' && v) v[2] = parseFloat(L[k + 1]);
+        }
+        var cl = (parseInt(g(e, '70', '0'), 10) & 1) === 1;
+        emit(lay, ocs(e, M), bulgePts(vs, cl), cl);
+      } else if (t === 'POLYLINE') {
+        var fl = parseInt(g(e, '70', '0'), 10) || 0;
+        if (fl & (16 | 64)) continue;
+        var vs2 = [];
+        for (var q = 0; q < e.verts.length; q++) {
+          var vv = e.verts[q], vf = parseInt(g(vv, '70', '0'), 10) || 0;
+          if (vf & 16) continue;
+          vs2.push([num(vv, '10', 0), num(vv, '20', 0), num(vv, '42', 0)]);
+        }
+        emit(lay, (fl & 8) ? M : ocs(e, M), bulgePts(vs2, (fl & 1) === 1), (fl & 1) === 1);
+      } else if (t === 'SPLINE') {
+        emit(lay, M, splinePts(e), (parseInt(g(e, '70', '0'), 10) & 1) === 1);
+      } else if (t === 'SOLID' || t === 'TRACE') {
+        emit(lay, ocs(e, M), [num(e, '10', 0), num(e, '20', 0), num(e, '11', 0), num(e, '21', 0), num(e, '13', 0), num(e, '23', 0), num(e, '12', 0), num(e, '22', 0)], true);
+      }
+      var after = paths.has(lay) ? paths.get(lay).length : 0;
+      if (after > before) layerCounts.set(lay, (layerCounts.get(lay) || 0) + (after - before));
+    }
+  }
+  walk(ms, [1, 0, 0, 1, 0, 0], null, 0, []);
+  var layers = [];
+  paths.forEach(function (arr, name) { layers.push({ name: name, d: arr.join(''), count: arr.length }); });
+  var unitMap = { 1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1 };
+  return { version: version, insunits: insunits, unit: unitMap[insunits] || 0.001, points: points, layers: layers, ext: ext, tagCounts: tagCounts };
+}
+</script>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const SYMS = {
+    tri: { ch: '△', label: '500 kg' }, circ: { ch: '⊚', label: '1 T' }, box: { ch: '⊠', label: '2 T' },
+    dot: { ch: '○', label: 'Autre' }, dia: { ch: '◇', label: 'Autre' }, star: { ch: '✱', label: 'Autre' }
+  };
+  const DEFAULT_RULES = [
+    { pat: '1/2 Ton|500 kg|500kg|0.5 T', sym: 'tri' },
+    { pat: '2 Ton|2T |2 T', sym: 'box' },
+    { pat: '1 Ton|1T |1 T', sym: 'circ' }
+  ];
+  const DEFAULT_SETTINGS = { ox: 0, oy: 0, round: 0.01, unit: 'auto', nameAttr: '', typeAttr: '', catsOff: [], layersOff: [], rules: DEFAULT_RULES, labels: true, geo: true };
+  let settings = loadSettings();
+  const state = { data: null, fileName: '', demo: true, pts: [], selected: -1, error: '' };
+  const plans = new Set();
+  let popupWin = null, inlinePlan = null;
+
+  function loadSettings() {
+    try { const s = JSON.parse(localStorage.getItem('tracage.settings') || 'null'); if (s) return Object.assign({}, DEFAULT_SETTINGS, s); } catch (e) {}
+    return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  }
+  function saveSettings() { try { localStorage.setItem('tracage.settings', JSON.stringify(settings)); } catch (e) {} }
+
+  const isTop = (() => { try { return window.self === window.top; } catch (e) { return false; } })();
+  if (isTop) { $('btnCsv').hidden = false; $('btnPrint').hidden = false; }
+
+  // ---------- Parseur (Web Worker si possible) ----------
+  const parserSrc = $('parser-src').textContent;
+  let parseLocal = null;
+  function parseInWorker(text) {
+    return new Promise((resolve, reject) => {
+      let w;
+      try {
+        const blob = new Blob([parserSrc + '\nself.onmessage=function(m){try{self.postMessage({ok:parseDXF(m.data)})}catch(e){self.postMessage({err:String(e&&e.message||e)})}};'], { type: 'text/javascript' });
+        w = new Worker(URL.createObjectURL(blob));
+      } catch (e) { return reject(e); }
+      w.onmessage = (m) => { w.terminate(); if (m.data.err) reject(new Error(m.data.err)); else resolve(m.data.ok); };
+      w.onerror = (e) => { w.terminate(); reject(e); };
+      w.postMessage(text);
+    });
+  }
+  async function parseText(text) {
+    try { return await parseInWorker(text); }
+    catch (e) {
+      if (!parseLocal) parseLocal = new Function(parserSrc + '\nreturn parseDXF;')();
+      return parseLocal(text);
+    }
+  }
+
+  async function loadFile(file) {
+    const buf = await file.arrayBuffer();
+    const head = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(64, buf.byteLength)));
+    if (/^AC10\d\d/.test(head)) return showError("Ce fichier est un DWG. Exporte-le d'abord en DXF : dans AutoCAD, Enregistrer sous → DXF ; dans Vectorworks, Fichier → Exporter → DXF/DWG, format DXF.");
+    if (head.startsWith('AutoCAD Binary DXF')) return showError("Ce DXF est enregistré en binaire. Réexporte-le en DXF ASCII (texte).");
+    let text = new TextDecoder('utf-8').decode(buf);
+    const ver = (text.slice(0, 4000).match(/\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*(AC\d+)/) || [])[1] || '';
+    if (ver && ver < 'AC1021') text = new TextDecoder('windows-1252').decode(buf);
+    await loadText(text, file.name);
+  }
+  async function loadText(text, name) {
+    document.body.classList.add('loading'); setChip('Lecture de ' + name + '…');
+    try {
+      const data = await parseText(text);
+      state.data = data; state.fileName = name; state.demo = false; state.selected = -1; state.error = '';
+      autoPick(data, true);
+      rebuild();
+      if (!state.pts.length) showError("Aucun point nommé trouvé. Ouvre Réglages et choisis l'attribut qui porte le nom des points (par exemple Unit_Number, NOM, REPERE).", true);
+      else toast(state.pts.length + ' points lus dans ' + name);
+    } catch (e) {
+      showError("Lecture impossible : " + (e && e.message || e) + ". Vérifie que le fichier est un DXF texte.");
+    } finally { document.body.classList.remove('loading'); }
+  }
+  window.TRACAGE = { loadText };
+
+  function autoPick(data, fresh) {
+    const tags = Object.keys(data.tagCounts);
+    const prefName = ['Unit_Number', 'NOM', 'NAME', 'REPERE', 'REF', 'ID', 'LABEL', 'TAG', 'POINT'];
+    if (fresh || !tags.includes(settings.nameAttr)) {
+      settings.nameAttr = prefName.find((p) => tags.some((t) => t.toUpperCase() === p.toUpperCase())) || tags.sort((a, b) => data.tagCounts[b] - data.tagCounts[a])[0] || '';
+      settings.nameAttr = tags.find((t) => t.toUpperCase() === settings.nameAttr.toUpperCase()) || settings.nameAttr;
+    }
+    const prefType = ['Symbol_Name', 'TYPE', 'MODELE', 'MODEL', 'CHARGE', 'Short_Name'];
+    if (fresh || (settings.typeAttr && !tags.includes(settings.typeAttr))) {
+      settings.typeAttr = '';
+      for (const p of prefType) { const hit = tags.find((t) => t.toUpperCase() === p.toUpperCase()); if (hit) { settings.typeAttr = hit; break; } }
+    }
+    if (fresh) {
+      const cats = categoriesOf(data);
+      const hoisty = /treuil|hoist|palan|moteur|motor|chain/i;
+      settings.catsOff = cats.some((c) => hoisty.test(c)) ? cats.filter((c) => !hoisty.test(c)) : [];
+      settings.layersOff = [];
+    }
+    saveSettings();
+  }
+  function categoriesOf(data) {
+    const s = new Set();
+    data.points.forEach((p) => { if (p.attrs[settings.nameAttr]) s.add(p.attrs.Device_Type || '(sans catégorie)'); });
+    return [...s].sort();
+  }
+
+  // ---------- Calcul des points ----------
+  function unitFactor() { return settings.unit === 'auto' ? (state.data ? state.data.unit : 0.001) : parseFloat(settings.unit); }
+  function symbolFor(attrs) {
+    const txt = [attrs[settings.typeAttr], attrs.Symbol_Name, attrs.Short_Name].filter(Boolean).join(' || ');
+    const primary = (attrs[settings.typeAttr] || '').toLowerCase();
+    for (const r of settings.rules) {
+      const pats = r.pat.split('|').map((s) => s.trim().toLowerCase()).filter(Boolean);
+      if (pats.some((p) => primary.includes(p))) return r.sym;
+    }
+    if (!primary) {
+      const all = txt.toLowerCase();
+      for (const r of settings.rules) { if (r.pat.split('|').map((s) => s.trim().toLowerCase()).filter(Boolean).some((p) => all.includes(p))) return r.sym; }
+    }
+    return 'dot';
+  }
+  function computePoints() {
+    const d = state.data; if (!d) { state.pts = []; return; }
+    const u = unitFactor();
+    const pts = [];
+    d.points.forEach((p) => {
+      const name = p.attrs[settings.nameAttr]; if (!name) return;
+      const cat = p.attrs.Device_Type || '(sans catégorie)';
+      if (settings.catsOff.includes(cat) || settings.layersOff.includes(p.layer)) return;
+      const x = p.x * u - settings.ox, y = p.y * u - settings.oy;
+      pts.push({ id: pts.length, name, x, y, sym: symbolFor(p.attrs), type: p.attrs[settings.typeAttr] || p.attrs.Symbol_Name || '', model: p.attrs.Short_Name || '', layer: p.layer, cat, attrs: p.attrs });
+    });
+    state.pts = pts;
+  }
+
+  // ---------- Formats ----------
+  const r2 = (v) => { const r = Math.round(v * 100) / 100; return Object.is(r, -0) ? 0 : r; };
+  const fmtX = (v) => String(r2(v)).replace('.', ',');
+  const fmtY = (v) => { const r = Math.round(v * 1000) / 1000; return r === 0 ? '0' : r.toFixed(3); };
+  const fmtM = (v) => (Math.round(v * 1000) / 1000).toFixed(3).replace('.', ',');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const symCls = (k) => 'sym-' + (['tri', 'circ', 'box'].includes(k) ? k : 'other');
+
+  // ---------- Tableau ----------
+  function buildRows() {
+    const step = parseFloat(settings.round) || 0.01;
+    const map = new Map();
+    state.pts.forEach((p) => {
+      const key = Math.round(p.y / step);
+      if (!map.has(key)) map.set(key, { y: key * step, l: [], r: [] });
+      const row = map.get(key);
+      (p.x < -0.005 ? row.l : row.r).push(p);
+    });
+    const rows = [...map.values()].sort((a, b) => b.y - a.y);
+    rows.forEach((r) => { r.l.sort((a, b) => b.x - a.x); r.r.sort((a, b) => a.x - b.x); });
+    return rows;
+  }
+  function renderTable() {
+    const host = $('tableHost');
+    if (!state.pts.length) {
+      host.innerHTML = '<div class="empty-state">' + (state.data ? 'Aucun point à afficher avec ces réglages.' : 'Importe un fichier DXF pour obtenir le tableau.') + '</div>';
+      return;
+    }
+    const rows = buildRows();
+    const nl = Math.max(1, ...rows.map((r) => r.l.length)), nr = Math.max(1, ...rows.map((r) => r.r.length));
+    const cell = (p, side) => p
+      ? `<td class="pt ${side}${p.id === state.selected ? ' sel' : ''}"><button data-id="${p.id}" title="${esc(p.type)}"><span class="nm">${esc(p.name)}</span><span class="sym ${symCls(p.sym)}">${SYMS[p.sym].ch}</span><span class="xv">${fmtX(p.x)}</span></button></td>`
+      : '<td class="empty"></td>';
+    let h = `<table class="trace"><thead><tr><th class="side-l" colspan="${nl}">← Jardin</th><th class="ycol">Coord. Y</th><th class="side-r" colspan="${nr}">Cour →</th></tr></thead><tbody>`;
+    let fosseLabel = false;
+    rows.forEach((r) => {
+      const isNez = Math.abs(r.y) < 1e-9, isFosse = r.y < 0;
+      if (isFosse && !fosseLabel) { fosseLabel = true; }
+      h += `<tr class="${isNez ? 'nez' : ''}${isFosse ? ' fosse' : ''}">`;
+      for (let i = nl - 1; i >= 0; i--) h += cell(r.l[i], 'l');
+      h += `<td class="ycell">${fmtY(r.y)}</td>`;
+      for (let i = 0; i < nr; i++) h += cell(r.r[i], 'r');
+      h += '</tr>';
+    });
+    h += '</tbody></table>';
+    host.innerHTML = h;
+    centerTable();
+  }
+  // Sur un écran étroit, ouvre le tableau centré sur la colonne Y (axe de la scène).
+  function centerTable() {
+    requestAnimationFrame(() => {
+      const host = $('tableHost'), y = host.querySelector('td.ycell');
+      if (!y || host.scrollWidth <= host.clientWidth) return;
+      host.scrollLeft = y.offsetLeft + y.offsetWidth / 2 - host.clientWidth / 2;
+    });
+  }
+  $('tableHost').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-id]'); if (!b) return;
+    select(parseInt(b.dataset.id, 10), 'table');
+  });
+
+  function renderLegend() {
+    const counts = {};
+    state.pts.forEach((p) => { counts[p.sym] = (counts[p.sym] || 0) + 1; });
+    const labelFor = (k) => { const r = settings.rules.find((x) => x.sym === k); return r ? r.pat.split('|')[0].trim() : SYMS[k].label; };
+    const items = Object.keys(counts).map((k) => `<span><span class="sym ${symCls(k)}">${SYMS[k].ch}</span> ${esc(k === 'dot' ? 'Autre' : labelFor(k))} <b>${counts[k]}</b></span>`);
+    $('legend').innerHTML = `<span><b>${state.pts.length}</b> points</span>` + items.join('');
+  }
+  function selText(p) {
+    if (!p) return 'Touche un point pour voir son détail.';
+    return `<strong>${esc(p.name)}</strong> <span class="sym ${symCls(p.sym)}">${SYMS[p.sym].ch}</span> · X <strong>${fmtM(p.x)}</strong> · Y <strong>${fmtM(p.y)}</strong> m · ${p.x < -0.005 ? 'Jardin' : p.x > 0.005 ? 'Cour' : 'Axe'} · ${esc(p.type || p.model || p.cat)} · ${esc(p.layer)}`;
+  }
+  function select(id, from) {
+    state.selected = state.selected === id && from === 'table' ? -1 : id;
+    document.querySelectorAll('td.pt.sel').forEach((td) => td.classList.remove('sel'));
+    const btn = document.querySelector(`#tableHost button[data-id="${state.selected}"]`);
+    if (btn) { btn.parentElement.classList.add('sel'); if (from === 'plan') btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    $('selInfo').innerHTML = selText(state.pts[state.selected]);
+    plans.forEach((p) => p.select(state.selected, from !== 'plan'));
+  }
+
+  // ---------- Plan ----------
+  function createPlan(host, win, isPopup) {
+    host.innerHTML = `<div class="plan-wrap">
+      <div class="plan-bar">
+        <button class="btn" data-act="fit">Recentrer</button>
+        <button class="btn" data-act="all">Tout le dessin</button>
+        <label><input type="checkbox" data-act="labels"> Noms</label>
+        <label><input type="checkbox" data-act="geo"> Fond de plan</label>
+        <button class="btn" data-act="fs">Plein écran</button>
+        <span class="plan-sel"></span>
+      </div>
+      <div class="plan-stage"><svg class="plan-svg" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="rotate-hint">Tourne le téléphone pour voir le plan en paysage</div></div></div>`;
+    const wrap = host.querySelector('.plan-wrap'), svg = host.querySelector('svg'), selEl = host.querySelector('.plan-sel');
+    const cbLabels = host.querySelector('[data-act="labels"]'), cbGeo = host.querySelector('[data-act="geo"]');
+    let vb = { x: -15000, y: -11000, w: 30000, h: 22000 }, fitted = false;
+    const setVB = () => svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+
+    function ptsBox() {
+      if (!state.pts.length) return null;
+      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+      state.pts.forEach((p) => { const X = p.x * 1000, Y = -p.y * 1000; a = Math.min(a, X); c = Math.max(c, X); b = Math.min(b, Y); d = Math.max(d, Y); });
+      return { x: a, y: b, w: c - a, h: d - b };
+    }
+    function geoBox() {
+      const d = state.data; if (!d || !isFinite(d.ext.minX)) return ptsBox();
+      const k = unitFactor() * 1000;
+      return { x: d.ext.minX * k - settings.ox * 1000, y: -d.ext.maxY * k + settings.oy * 1000, w: (d.ext.maxX - d.ext.minX) * k, h: (d.ext.maxY - d.ext.minY) * k };
+    }
+    function fitTo(b, pad) {
+      if (!b) return;
+      const p = Math.max(pad, Math.max(b.w, b.h) * 0.06);
+      vb = { x: b.x - p, y: b.y - p, w: Math.max(b.w + 2 * p, 2000), h: Math.max(b.h + 2 * p, 2000) };
+      setVB();
+    }
+    function refresh() {
+      cbLabels.checked = settings.labels; cbGeo.checked = settings.geo;
+      svg.classList.toggle('nolabels', !settings.labels); svg.classList.toggle('nogeo', !settings.geo);
+      const d = state.data; const k = unitFactor() * 1000;
+      const bb = ptsBox() || { x: -10000, y: -10000, w: 20000, h: 20000 };
+      const span = Math.max(bb.w, bb.h, 8000);
+      const ms = span / 110, fs = span / 70;
+      let s = '';
+      if (d) {
+        s += `<g class="geo" transform="translate(${-settings.ox * 1000} ${settings.oy * 1000}) scale(${k})">`;
+        d.layers.forEach((l) => { if (!settings.layersOff.includes(l.name)) s += `<path d="${l.d}"/>`; });
+        s += '</g>';
+      }
+      const m = span * 0.12;
+      s += `<path class="axis" d="M0 ${bb.y - m} V${bb.y + bb.h + m} M${bb.x - m} 0 H${bb.x + bb.w + m}"/>`;
+      const zf = fs * 1.5;
+      s += `<text class="zone" font-size="${zf}" x="${bb.x - m}" y="${-zf * 0.4}" text-anchor="start">Jardin</text>`;
+      s += `<text class="zone" font-size="${zf}" x="${bb.x + bb.w + m}" y="${-zf * 0.4}" text-anchor="end">Cour</text>`;
+      s += `<text class="zone" font-size="${zf}" x="${zf * 0.4}" y="${bb.y - m + zf}">Lointain</text>`;
+      s += `<text class="zone" font-size="${zf}" x="${zf * 0.4}" y="${bb.y + bb.h + m - zf * 0.3}">Fosse</text>`;
+      s += `<text class="zone" font-size="${fs}" x="${bb.x + bb.w + m}" y="${fs * 1.2}" text-anchor="end">Nez de scène · Y 0</text>`;
+      state.pts.forEach((p) => {
+        const X = p.x * 1000, Y = -p.y * 1000;
+        let mk;
+        if (p.sym === 'tri') mk = `<path class="mk" d="M0 ${-ms} L${ms * 0.9} ${ms * 0.6} L${-ms * 0.9} ${ms * 0.6}Z"/>`;
+        else if (p.sym === 'box') mk = `<rect class="mk" x="${-ms * 0.8}" y="${-ms * 0.8}" width="${ms * 1.6}" height="${ms * 1.6}"/><path class="mk-line" d="M${-ms * 0.8} ${-ms * 0.8}L${ms * 0.8} ${ms * 0.8}M${ms * 0.8} ${-ms * 0.8}L${-ms * 0.8} ${ms * 0.8}"/>`;
+        else if (p.sym === 'circ') mk = `<circle class="mk" r="${ms * 0.9}"/><circle class="mk-line" r="${ms * 0.4}"/>`;
+        else mk = `<circle class="mk" r="${ms * 0.7}"/>`;
+        s += `<g class="pt ${symCls(p.sym)}${p.id === state.selected ? ' sel' : ''}" data-id="${p.id}" transform="translate(${X} ${Y})"><circle class="halo" r="${ms * 1.9}"/>${mk}<text class="lbl" font-size="${fs}" y="${-ms * 1.35}" text-anchor="middle">${esc(p.name)}</text></g>`;
+      });
+      svg.innerHTML = s;
+      if (!fitted) { fitTo(ptsBox(), 1500); fitted = true; } else setVB();
+      showSel();
+    }
+    function showSel() {
+      const p = state.pts[state.selected];
+      selEl.innerHTML = p ? `<strong>${esc(p.name)}</strong> · X ${fmtM(p.x)} · Y ${fmtM(p.y)} m` : (state.demo ? 'Exemple' : esc(state.fileName));
+    }
+    function select(id, center) {
+      svg.querySelectorAll('.pt.sel').forEach((g) => g.classList.remove('sel'));
+      const g = svg.querySelector(`.pt[data-id="${id}"]`);
+      if (g) {
+        g.classList.add('sel'); g.parentNode.appendChild(g);
+        const p = state.pts[id];
+        if (center && p) {
+          const X = p.x * 1000, Y = -p.y * 1000;
+          if (X < vb.x || X > vb.x + vb.w || Y < vb.y || Y > vb.y + vb.h) { vb.x = X - vb.w / 2; vb.y = Y - vb.h / 2; setVB(); }
+        }
+      }
+      showSel();
+    }
+    // Zoom / déplacement
+    const upp = () => { const r = svg.getBoundingClientRect(); return Math.max(vb.w / r.width, vb.h / r.height); };
+    function toSvg(cx, cy) { const r = svg.getBoundingClientRect(), u = upp(); return { x: vb.x + vb.w / 2 + (cx - (r.left + r.width / 2)) * u, y: vb.y + vb.h / 2 + (cy - (r.top + r.height / 2)) * u }; }
+    function zoomAt(cx, cy, f) {
+      const nw = vb.w * f; if (nw < 500 || nw > 400000) return;
+      const p = toSvg(cx, cy); vb.x = p.x - (p.x - vb.x) * f; vb.y = p.y - (p.y - vb.y) * f; vb.w *= f; vb.h *= f; setVB();
+    }
+    svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015))); }, { passive: false });
+    const ptrs = new Map(); let moved = 0, downTarget = null, lastPinch = null;
+    svg.addEventListener('pointerdown', (e) => {
+      try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 1) { moved = 0; downTarget = e.target.closest ? e.target.closest('.pt') : null; }
+      lastPinch = null; svg.classList.add('dragging');
+    });
+    svg.addEventListener('pointermove', (e) => {
+      const prev = ptrs.get(e.pointerId); if (!prev) return;
+      const cur = { x: e.clientX, y: e.clientY };
+      if (ptrs.size === 1) {
+        const u = upp(); vb.x -= (cur.x - prev.x) * u; vb.y -= (cur.y - prev.y) * u; setVB();
+        moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
+      } else if (ptrs.size === 2) {
+        ptrs.set(e.pointerId, cur);
+        const [a, b] = [...ptrs.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (lastPinch) {
+          const u = upp(); vb.x -= (mid.x - lastPinch.mid.x) * u; vb.y -= (mid.y - lastPinch.mid.y) * u; setVB();
+          if (dist > 0) zoomAt(mid.x, mid.y, lastPinch.dist / dist);
+        }
+        lastPinch = { dist, mid }; moved = 99;
+        return;
+      }
+      ptrs.set(e.pointerId, cur);
+    });
+    const end = (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId); lastPinch = null;
+      if (!ptrs.size) {
+        svg.classList.remove('dragging');
+        if (moved < 6 && e.type === 'pointerup') {
+          if (downTarget) select_(parseInt(downTarget.getAttribute('data-id'), 10));
+        }
+      }
+    };
+    const select_ = (id) => select_cb(id);
+    svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+    svg.addEventListener('dblclick', (e) => zoomAt(e.clientX, e.clientY, 0.5));
+
+    host.querySelector('.plan-bar').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const act = b.dataset.act;
+      if (act === 'fit') fitTo(ptsBox(), 1500);
+      else if (act === 'all') fitTo(geoBox(), 1000);
+      else if (act === 'fs') {
+        const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+        if (req) Promise.resolve(req.call(wrap)).then(() => { try { const o = win.screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (_) {} }).catch(() => toast('Plein écran indisponible ici'));
+        else toast('Plein écran indisponible ici');
+      }
+    });
+    host.querySelector('.plan-bar').addEventListener('change', (e) => {
+      const act = e.target.dataset.act;
+      if (act === 'labels') settings.labels = e.target.checked;
+      if (act === 'geo') settings.geo = e.target.checked;
+      saveSettings(); plans.forEach((p) => p.refresh());
+    });
+    const api = { refresh, select, refit: () => fitTo(ptsBox(), 1500), resetFit: () => { fitted = false; } };
+    refresh();
+    return api;
+  }
+  function select_cb(id) { select(id, 'plan'); }
+
+  function ensureInlinePlan() {
+    if (!inlinePlan) { inlinePlan = createPlan($('viewPlan'), window, false); plans.add(inlinePlan); }
+  }
+  function showTab(which) {
+    const plan = which === 'plan';
+    $('tabTable').setAttribute('aria-selected', String(!plan)); $('tabPlan').setAttribute('aria-selected', String(plan));
+    $('viewTable').hidden = plan; $('viewPlan').hidden = !plan;
+    document.body.classList.toggle('plan-mode', plan);
+    if (!plan) centerTable();
+    if (plan) { ensureInlinePlan(); if (!inlinePlan._shown) { inlinePlan.refit(); inlinePlan._shown = true; } }
+  }
+  $('tabTable').addEventListener('click', () => showTab('table'));
+  $('tabPlan').addEventListener('click', () => showTab('plan'));
+
+  function openPopup() {
+    if (popupWin && !popupWin.closed) { popupWin.focus(); return; }
+    let w = null;
+    try { w = window.open('', 'tracage-plan', 'popup=yes,width=1400,height=860'); } catch (e) { w = null; }
+    if (!w) { showTab('plan'); toast("Fenêtre bloquée par le navigateur : le plan s'affiche ici."); return; }
+    const css = $('app-style').textContent;
+    const fonts = document.querySelector('link[rel="stylesheet"]');
+    const theme = document.documentElement.getAttribute('data-theme');
+    w.document.open();
+    w.document.write(`<!doctype html><html lang="fr"${theme ? ` data-theme="${theme}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plan · ${esc(state.demo ? 'Exemple' : state.fileName)}</title>${fonts ? fonts.outerHTML : ''}<style>${css}</style></head><body class="popup"><div id="planHost"></div></body></html>`);
+    w.document.close();
+    popupWin = w;
+    const p = createPlan(w.document.getElementById('planHost'), w, true);
+    plans.add(p);
+    const tidy = () => { plans.delete(p); };
+    w.addEventListener('pagehide', tidy); w.addEventListener('beforeunload', tidy);
+    if (state.selected >= 0) p.select(state.selected, true);
+  }
+  $('btnPopup').addEventListener('click', openPopup);
+
+  // ---------- Réglages ----------
+  function renderSettings() {
+    $('setOx').value = settings.ox; $('setOy').value = settings.oy;
+    $('setRound').value = String(settings.round); $('setUnit').value = String(settings.unit);
+    const tags = state.data ? Object.keys(state.data.tagCounts).sort((a, b) => state.data.tagCounts[b] - state.data.tagCounts[a]) : [];
+    const opt = (t, sel) => `<option value="${esc(t)}"${t === sel ? ' selected' : ''}>${esc(t || '(aucun)')}${t && state.data ? ' · ' + state.data.tagCounts[t] : ''}</option>`;
+    $('setNameAttr').innerHTML = tags.map((t) => opt(t, settings.nameAttr)).join('');
+    $('setTypeAttr').innerHTML = opt('', settings.typeAttr) + tags.map((t) => opt(t, settings.typeAttr)).join('');
+    if (state.data) {
+      const catCount = {}, layCount = {};
+      state.data.points.forEach((p) => {
+        if (!p.attrs[settings.nameAttr]) return;
+        const c = p.attrs.Device_Type || '(sans catégorie)'; catCount[c] = (catCount[c] || 0) + 1; layCount[p.layer] = (layCount[p.layer] || 0) + 1;
+      });
+      $('setCats').innerHTML = Object.keys(catCount).sort().map((c) => `<label><input type="checkbox" data-cat="${esc(c)}"${settings.catsOff.includes(c) ? '' : ' checked'}> ${esc(c)} <small>${catCount[c]}</small></label>`).join('') || '<span class="hint">Aucune</span>';
+      const lays = new Set([...Object.keys(layCount), ...state.data.layers.map((l) => l.name)]);
+      $('setLayers').innerHTML = [...lays].sort().map((l) => `<label><input type="checkbox" data-layer="${esc(l)}"${settings.layersOff.includes(l) ? '' : ' checked'}> ${esc(l)} <small>${layCount[l] || ''}</small></label>`).join('');
+    }
+    $('setRules').innerHTML = settings.rules.map((r, i) => `<div class="rule"><input id="rulePat${i}" data-rule="${i}" value="${esc(r.pat)}" aria-label="Texte recherché"><select id="ruleSym${i}" data-rulesym="${i}" aria-label="Symbole">${Object.keys(SYMS).map((k) => `<option value="${k}"${k === r.sym ? ' selected' : ''}>${SYMS[k].ch}</option>`).join('')}</select></div>`).join('');
+  }
+  $('settings').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'setOx') settings.ox = parseFloat(t.value) || 0;
+    else if (t.id === 'setOy') settings.oy = parseFloat(t.value) || 0;
+    else if (t.id === 'setRound') settings.round = parseFloat(t.value);
+    else if (t.id === 'setUnit') settings.unit = t.value;
+    else if (t.id === 'setNameAttr') settings.nameAttr = t.value;
+    else if (t.id === 'setTypeAttr') settings.typeAttr = t.value;
+    else if (t.dataset.cat !== undefined) { const c = t.dataset.cat; settings.catsOff = settings.catsOff.filter((x) => x !== c); if (!t.checked) settings.catsOff.push(c); }
+    else if (t.dataset.layer !== undefined) { const c = t.dataset.layer; settings.layersOff = settings.layersOff.filter((x) => x !== c); if (!t.checked) settings.layersOff.push(c); }
+    else if (t.dataset.rule !== undefined) { settings.rules = settings.rules.map((r) => Object.assign({}, r)); settings.rules[+t.dataset.rule].pat = t.value; }
+    else if (t.dataset.rulesym !== undefined) { settings.rules = settings.rules.map((r) => Object.assign({}, r)); settings.rules[+t.dataset.rulesym].sym = t.value; }
+    saveSettings(); state.selected = -1; rebuild(t.id === 'setNameAttr');
+  });
+  $('btnAddRule').addEventListener('click', () => { settings.rules = settings.rules.concat([{ pat: '', sym: 'dot' }]); saveSettings(); renderSettings(); });
+  $('btnSettings').addEventListener('click', () => {
+    const open = $('settings').hidden; $('settings').hidden = !open; $('btnSettings').setAttribute('aria-pressed', String(open));
+  });
+
+  // ---------- Exports ----------
+  function gridRows() {
+    const rows = buildRows();
+    const nl = Math.max(1, ...rows.map((r) => r.l.length)), nr = Math.max(1, ...rows.map((r) => r.r.length));
+    const c = (p) => p ? `${p.name} ${SYMS[p.sym].ch} ${fmtX(p.x)}` : '';
+    const out = [[...Array(nl).fill('').map((_, i) => i === 0 ? 'Jardin' : ''), 'Coord. Y', ...Array(nr).fill('').map((_, i) => i === nr - 1 ? 'Cour' : '')]];
+    rows.forEach((r) => { const line = []; for (let i = nl - 1; i >= 0; i--) line.push(c(r.l[i])); line.push(fmtY(r.y)); for (let i = 0; i < nr; i++) line.push(c(r.r[i])); out.push(line); });
+    return out;
+  }
+  function listRows() {
+    const out = [['Nom', 'Symbole', 'Type', 'X (m)', 'Y (m)', 'Côté', 'Calque']];
+    [...state.pts].sort((a, b) => b.y - a.y || a.x - b.x).forEach((p) => out.push([p.name, SYMS[p.sym].ch, p.type || p.model, fmtM(p.x), fmtM(p.y), p.x < -0.005 ? 'Jardin' : p.x > 0.005 ? 'Cour' : 'Axe', p.layer]));
+    return out;
+  }
+  async function copy(text, msg) {
+    try { await navigator.clipboard.writeText(text); toast(msg); }
+    catch (e) {
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+      ta.remove(); toast(ok ? msg : 'Copie refusée par le navigateur');
+    }
+  }
+  $('btnCopyGrid').addEventListener('click', () => copy(gridRows().map((r) => r.join('\t')).join('\n'), 'Tableau copié : colle-le dans Excel'));
+  $('btnCopyList').addEventListener('click', () => copy(listRows().map((r) => r.join('\t')).join('\n'), 'Liste copiée : colle-la dans Excel'));
+  $('btnCsv').addEventListener('click', () => {
+    const csv = '﻿' + listRows().map((r) => r.map((v) => /[;"\n]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = (state.demo ? 'exemple' : state.fileName.replace(/\.dxf$/i, '')) + '_tracage.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  $('btnPrint').addEventListener('click', () => { showTab('table'); window.print(); });
+
+  // ---------- Divers ----------
+  let toastT = 0;
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
+  function setChip(text) { const c = $('fileChip'); c.textContent = text; c.classList.toggle('demo', state.demo); }
+  function showError(msg, soft) {
+    state.error = msg;
+    $('bannerHost').innerHTML = `<div class="banner${soft ? '' : ' error'}">${esc(msg)}</div>`;
+    if (!soft) setChip(state.demo ? 'Exemple' : state.fileName);
+  }
+  function rebuild(resetCats) {
+    if (resetCats && state.data) { const cats = categoriesOf(state.data); settings.catsOff = settings.catsOff.filter((c) => cats.includes(c)); }
+    computePoints();
+    renderTable(); renderLegend(); renderSettings();
+    $('selInfo').innerHTML = selText(state.pts[state.selected]);
+    $('bannerHost').innerHTML = state.demo ? '<div class="banner">Exemple fictif. Importe ton plan en .dxf (bouton en haut, ou glisse le fichier sur la page) pour obtenir ton tableau.</div>' : '';
+    setChip(state.demo ? 'Exemple' : state.fileName + ' · ' + state.data.version);
+    plans.forEach((p) => { p.resetFit(); p.refresh(); });
+  }
+
+  $('fileInput').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) loadFile(f); e.target.value = ''; });
+  let dragDepth = 0;
+  document.addEventListener('dragenter', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); dragDepth++; document.body.classList.add('dropzone'); } });
+  document.addEventListener('dragover', (e) => { if (document.body.classList.contains('dropzone')) e.preventDefault(); });
+  document.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.body.classList.remove('dropzone'); });
+  document.addEventListener('drop', (e) => {
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove('dropzone');
+    const f = e.dataTransfer.files[0]; if (f) loadFile(f);
+  });
+
+  // ---------- Application installable (PWA) ----------
+  const hosted = isTop && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname));
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('btnInstall').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('btnInstall').hidden = true; toast('Traçage est installé'); });
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (hosted && isIOS && !standalone) $('btnInstall').hidden = false;
+  $('btnInstall').addEventListener('click', async () => {
+    if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('btnInstall').hidden = true; }
+    else if (isIOS) toast("Dans Safari : bouton Partager, puis « Sur l'écran d'accueil »");
+  });
+  // Ouvrir un .dxf directement avec l'app installée (« Ouvrir avec » sur ordinateur)
+  if ('launchQueue' in window) {
+    window.launchQueue.setConsumer(async (params) => {
+      if (params.files && params.files.length) { const f = await params.files[0].getFile(); loadFile(f); }
+    });
+  }
+
+  // ---------- Exemple fictif ----------
+  function demoData() {
+    const P = (n, x, y, t) => ({ attrs: { Unit_Number: n, Symbol_Name: t, Device_Type: 'Treuil' }, x: x * 1000, y: y * 1000, layer: 'EXEMPLE_MOTEURS', block: 'demo' });
+    const T05 = 'Hoist 1/2 Ton', T1 = 'Hoist 1 Ton', T2 = 'Hoist 2 Ton';
+    const pts = [
+      P('V1', -6, 9.2, T1), P('V2', -2, 9.2, T1), P('V3', 2, 9.2, T1), P('V4', 6, 9.2, T1),
+      P('SON1', -4.5, 7.6, T2), P('SON2', 4.5, 7.6, T2),
+      P('LX1.1', -7.5, 6.1, T05), P('LX1.2', 7.5, 6.1, T05),
+      P('DEC1', -9.8, 4.4, T05), P('DEC2', 0, 4.4, T05), P('DEC3', 9.8, 4.4, T05),
+      P('LX2.1', -7.5, 2.6, T05), P('LX2.2', 7.5, 2.6, T05),
+      P('SON3', -10.5, 0, T1), P('SON3\'', 10.5, 0, T1),
+      P('LX3.1', -8, -3.2, T05), P('LX3.2', 8, -3.2, T05),
+      P('VP1', -2, -8.5, T1), P('VP2', 2, -8.5, T1)
+    ];
+    const rect = (x0, y0, x1, y1) => `M${x0} ${-y0}L${x1} ${-y0}L${x1} ${-y1}L${x0} ${-y1}Z`;
+    const d = rect(-11000, 0, 11000, 9800) + rect(-14000, -500, -11000, 9800) + rect(11000, -500, 14000, 9800) + rect(-9000, -9500, 9000, 0);
+    return { version: 'exemple', unit: 0.001, points: pts, layers: [{ name: 'EXEMPLE_SCENE', d, count: 4 }], ext: { minX: -14000, minY: -9500, maxX: 14000, maxY: 9800 }, tagCounts: { Unit_Number: pts.length, Symbol_Name: pts.length, Device_Type: pts.length } };
+  }
+  state.data = demoData();
+  if (!state.data.tagCounts[settings.nameAttr]) autoPick(state.data, false);
+  const savedCats = settings.catsOff; settings.catsOff = [];
+  rebuild();
+  settings.catsOff = savedCats;
+})();
+</script>
