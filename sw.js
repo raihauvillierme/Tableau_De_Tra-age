@@ -1,6 +1,6 @@
-﻿// Traçage : mise en cache pour fonctionner hors ligne.
+// Traçage : mise en cache pour fonctionner hors ligne.
 // Change VERSION à chaque mise à jour de l'application.
-const VERSION = 'tracage-v3';
+const VERSION = 'tracage-v6';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
