@@ -1,6 +1,6 @@
 // Traçage : mise en cache pour fonctionner hors ligne.
 // Change VERSION à chaque mise à jour de l'application.
-const VERSION = 'tracage-v1';
+const VERSION = 'tracage-v2';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -26,8 +26,8 @@ self.addEventListener('fetch', (e) => {
         return res;
       }).catch(() => caches.match(req).then((r) => r || caches.match('index.html')))
     );
-  } else if (/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
-    // Polices : cache d'abord.
+  } else if (/fonts\.(googleapis|gstatic)\.com$|^cdnjs\.cloudflare\.com$/.test(url.hostname)) {
+    // Polices et générateur de QR code : cache d'abord.
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
         const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); return res;

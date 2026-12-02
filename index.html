@@ -53,6 +53,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--fg);
@@ -248,8 +249,58 @@ body.popup .plan-wrap { height: 100vh; }
   td.pt button { padding: 2px 6px; gap: 4px; }
   td.ycell { min-width: 70px; padding: 0 8px; }
 }
+/* Zoom du tableau (PC) */
+table.trace { zoom: var(--tz, 1); }
+.zoombox { display: inline-flex; gap: 0; }
+.zoombox .btn { border-radius: 0; min-width: 40px; justify-content: center; font-variant-numeric: tabular-nums; }
+.zoombox .btn:first-child { border-radius: 6px 0 0 6px; }
+.zoombox .btn:last-child { border-radius: 0 6px 6px 0; }
+.zoombox .btn + .btn { border-left: 0; }
+#btnZoomIn, #btnZoomOut { font-size: 18px; line-height: 1; font-weight: 600; }
+
+/* Menu Calques du plan */
+.layers-dd { position: relative; }
+.layers-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; min-width: 240px; max-width: min(360px, 80vw);
+  max-height: 55vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 6px;
+}
+.layers-panel label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.layers-panel .lp-all { display: flex; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.layers-panel .lp-all button { background: none; border: 0; color: var(--accent); padding: 2px 0; font-size: 12px; font-weight: 600; }
+
+/* Fenêtre QR code */
+.modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(5, 7, 10, .6); }
+.modal-card {
+  width: 100%; max-width: 520px; max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 12px;
+}
+.modal-card h2 { margin: 0; font: 700 22px/1.1 var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
+.modal-steps { margin: 0; }
+.qr { align-self: center; width: min(100%, 420px); background: #ffffff; padding: 12px; border-radius: 8px; }
+.qr svg, .qr img { display: block; width: 100%; height: auto; }
+.modal-card .btn { align-self: flex-end; }
+
+/* Boutons réservés au PC ou au téléphone */
+.phone-only { display: none !important; }
+@media (max-width: 640px) and (orientation: portrait) { .phone-only { display: inline-flex !important; } }
+@media (max-width: 640px), (max-height: 520px) { .pc-only { display: none !important; } }
+
+/* Mode paysage simulé sur téléphone : toute l'app pivote de 90° */
+body.rotated .app {
+  position: fixed; top: 0; left: 0; width: 100vh; width: 100dvh; height: 100vw;
+  transform-origin: top left; transform: rotate(90deg) translateY(-100%);
+}
+body.rotated .rotate-hint, body.rotated .subbar, body.rotated #bannerHost, body.rotated .file-chip { display: none !important; }
+body.rotated .topbar { padding-block: 4px; }
+body.rotated .topbar .actions > :not(#btnRotate) { display: none !important; }
+body.rotated .brand h1 { font-size: 16px; }
+body.rotated .plan-bar { padding-block: 4px; }
+body.rotated .btn, body.rotated .seg button { min-height: 30px; padding-block: 3px; }
+body.rotated .table-scroll { padding-block: 6px 16px; }
+
 @media (max-width: 640px), (max-height: 520px) {
-  #btnPopup { display: none !important; }
+  #btnPopup, .plan-bar [data-act="fs"] { display: none !important; }
   body.plan-mode .subbar, body.plan-mode .settings, body.plan-mode #bannerHost { display: none !important; }
 }
 @media (max-height: 520px) {
@@ -285,7 +336,8 @@ body.popup .plan-wrap { height: 100vh; }
       <button role="tab" id="tabPlan" aria-selected="false">Plan</button>
     </div>
     <div class="actions" style="display:flex;flex-wrap:wrap;gap:8px">
-      <button class="btn" id="btnInstall" hidden>Installer l'app</button>
+      <button class="btn phone-only" id="btnRotate">⟳ Paysage</button>
+      <button class="btn pc-only" id="btnSend" title="Affiche un QR code à scanner avec le téléphone">Envoyer au téléphone</button>
       <button class="btn" id="btnPopup" title="Ouvre le plan dans une deuxième fenêtre, à poser sur un autre écran">Plan dans une fenêtre ↗</button>
       <button class="btn" id="btnSettings" aria-pressed="false" aria-controls="settings">Réglages</button>
       <label class="btn primary" for="fileInput">Importer un DXF</label>
@@ -330,10 +382,6 @@ body.popup .plan-wrap { height: 100vh; }
         <div class="checks" id="setCats"></div>
       </div>
       <div class="field">
-        <span class="group-title">Calques</span>
-        <div class="checks" id="setLayers"></div>
-      </div>
-      <div class="field">
         <span class="group-title">Symboles (le texte du type contient…)</span>
         <div id="setRules"></div>
         <button class="btn" id="btnAddRule" style="align-self:flex-start">Ajouter une règle</button>
@@ -346,6 +394,11 @@ body.popup .plan-wrap { height: 100vh; }
     <div class="spacer"></div>
     <div class="selinfo" id="selInfo">Touche un point pour voir son détail.</div>
     <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap">
+      <div class="zoombox pc-only" role="group" aria-label="Taille du tableau">
+        <button class="btn" id="btnZoomOut" title="Réduire le tableau" aria-label="Réduire le tableau">−</button>
+        <button class="btn" id="btnZoomReset" title="Taille normale">100 %</button>
+        <button class="btn" id="btnZoomIn" title="Agrandir le tableau" aria-label="Agrandir le tableau">+</button>
+      </div>
       <button class="btn" id="btnCopyGrid" title="Copie le tableau, à coller dans Excel ou Numbers">Copier le tableau</button>
       <button class="btn" id="btnCopyList" title="Copie la liste des points : nom, type, X, Y">Copier la liste</button>
       <button class="btn" id="btnCsv" hidden>CSV</button>
@@ -361,8 +414,17 @@ body.popup .plan-wrap { height: 100vh; }
     </div>
     <div class="view-plan" id="viewPlan" hidden></div>
   </main>
+  <div class="modal" id="sendModal" hidden role="dialog" aria-modal="true" aria-labelledby="sendTitle">
+    <div class="modal-card">
+      <h2 id="sendTitle">Envoyer au téléphone</h2>
+      <p class="modal-steps">Ouvre l'<b>appareil photo</b> du téléphone et vise ce code, puis touche le lien qui apparaît. Le tableau s'ouvre dans Traçage et reste enregistré sur le téléphone.</p>
+      <div class="qr" id="qrBox"></div>
+      <p class="hint" id="qrInfo"></p>
+      <button class="btn primary" id="btnSendClose">Fermer</button>
+    </div>
+  </div>
+  <div class="toast" id="toast" hidden></div>
 </div>
-<div class="toast" id="toast" hidden></div>
 
 <script type="text/plain" id="parser-src">
 function parseDXF(text) {
@@ -582,12 +644,13 @@ function parseDXF(text) {
 }
 </script>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
 <script>
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const SYMS = {
-    tri: { ch: '△', label: '500 kg' }, circ: { ch: '⊚', label: '1 T' }, box: { ch: '⊠', label: '2 T' },
+    tri: { ch: '△', label: '500 kg' }, circ: { ch: '○', label: '1 T' }, box: { ch: '⊞', label: '2 T' },
     dot: { ch: '○', label: 'Autre' }, dia: { ch: '◇', label: 'Autre' }, star: { ch: '✱', label: 'Autre' }
   };
   const DEFAULT_RULES = [
@@ -595,9 +658,13 @@ function parseDXF(text) {
     { pat: '2 Ton|2T |2 T', sym: 'box' },
     { pat: '1 Ton|1T |1 T', sym: 'circ' }
   ];
-  const DEFAULT_SETTINGS = { ox: 0, oy: 0, round: 0.01, unit: 'auto', nameAttr: '', typeAttr: '', catsOff: [], layersOff: [], rules: DEFAULT_RULES, labels: true, geo: true };
+  const DEFAULT_SETTINGS = { ox: 0, oy: 0, round: 0.01, unit: 'auto', nameAttr: '', typeAttr: '', catsOff: [], layersOff: [], rules: DEFAULT_RULES, labels: true, geo: true, tz: 1 };
   let settings = loadSettings();
-  const state = { data: null, fileName: '', demo: true, pts: [], selected: -1, error: '' };
+  const state = { data: null, fileName: '', demo: true, pts: [], selected: -1, error: '', shared: null };
+  // Libellés affichés pour les catégories Vectorworks
+  const catLabel = (c) => (/^treuil$/i.test(c) ? 'Moteurs' : c);
+  // Adresse de l'app installée, utilisée dans le QR code quand la page n'est pas déjà servie depuis GitHub
+  const APP_URL = 'https://raihauvillierme.github.io/tracage/';
   const plans = new Set();
   let popupWin = null, inlinePlan = null;
 
@@ -647,7 +714,8 @@ function parseDXF(text) {
     document.body.classList.add('loading'); setChip('Lecture de ' + name + '…');
     try {
       const data = await parseText(text);
-      state.data = data; state.fileName = name; state.demo = false; state.selected = -1; state.error = '';
+      state.data = data; state.fileName = name; state.demo = false; state.selected = -1; state.error = ''; state.shared = null;
+      try { localStorage.removeItem('tracage.project'); } catch (e) {}
       autoPick(data, true);
       rebuild();
       if (!state.pts.length) showError("Aucun point nommé trouvé. Ouvre Réglages et choisis l'attribut qui porte le nom des points (par exemple Unit_Number, NOM, REPERE).", true);
@@ -700,13 +768,17 @@ function parseDXF(text) {
     return 'dot';
   }
   function computePoints() {
+    if (state.shared) {
+      state.pts = state.shared.p.map((q, i) => ({ id: i, name: q[0], x: q[1] / 1000, y: q[2] / 1000, sym: q[3], type: state.shared.t[q[4]] || '', model: '', layer: '', cat: 'Moteurs', attrs: {} }));
+      return;
+    }
     const d = state.data; if (!d) { state.pts = []; return; }
     const u = unitFactor();
     const pts = [];
     d.points.forEach((p) => {
       const name = p.attrs[settings.nameAttr]; if (!name) return;
       const cat = p.attrs.Device_Type || '(sans catégorie)';
-      if (settings.catsOff.includes(cat) || settings.layersOff.includes(p.layer)) return;
+      if (settings.catsOff.includes(cat)) return;
       const x = p.x * u - settings.ox, y = p.y * u - settings.oy;
       pts.push({ id: pts.length, name, x, y, sym: symbolFor(p.attrs), type: p.attrs[settings.typeAttr] || p.attrs.Symbol_Name || '', model: p.attrs.Short_Name || '', layer: p.layer, cat, attrs: p.attrs });
     });
@@ -783,7 +855,7 @@ function parseDXF(text) {
   }
   function selText(p) {
     if (!p) return 'Touche un point pour voir son détail.';
-    return `<strong>${esc(p.name)}</strong> <span class="sym ${symCls(p.sym)}">${SYMS[p.sym].ch}</span> · X <strong>${fmtM(p.x)}</strong> · Y <strong>${fmtM(p.y)}</strong> m · ${p.x < -0.005 ? 'Jardin' : p.x > 0.005 ? 'Cour' : 'Axe'} · ${esc(p.type || p.model || p.cat)} · ${esc(p.layer)}`;
+    return `<strong>${esc(p.name)}</strong> <span class="sym ${symCls(p.sym)}">${SYMS[p.sym].ch}</span> · X <strong>${fmtM(p.x)}</strong> · Y <strong>${fmtM(p.y)}</strong> m · ${p.x < -0.005 ? 'Jardin' : p.x > 0.005 ? 'Cour' : 'Axe'} · ${esc(p.type || p.model || catLabel(p.cat))}${p.layer ? ' · ' + esc(p.layer) : ''}`;
   }
   function select(id, from) {
     state.selected = state.selected === id && from === 'table' ? -1 : id;
@@ -799,9 +871,12 @@ function parseDXF(text) {
     host.innerHTML = `<div class="plan-wrap">
       <div class="plan-bar">
         <button class="btn" data-act="fit">Recentrer</button>
-        <button class="btn" data-act="all">Tout le dessin</button>
         <label><input type="checkbox" data-act="labels"> Noms</label>
-        <label><input type="checkbox" data-act="geo"> Fond de plan</label>
+        <label class="geo-only"><input type="checkbox" data-act="geo"> Fond de plan</label>
+        <div class="layers-dd geo-only">
+          <button class="btn" data-act="layers" aria-expanded="false">Calques ▾</button>
+          <div class="layers-panel" hidden></div>
+        </div>
         <button class="btn" data-act="fs">Plein écran</button>
         <span class="plan-sel"></span>
       </div>
@@ -809,7 +884,21 @@ function parseDXF(text) {
       <div class="rotate-hint">Tourne le téléphone pour voir le plan en paysage</div></div></div>`;
     const wrap = host.querySelector('.plan-wrap'), svg = host.querySelector('svg'), selEl = host.querySelector('.plan-sel');
     const cbLabels = host.querySelector('[data-act="labels"]'), cbGeo = host.querySelector('[data-act="geo"]');
+    const layersBtn = host.querySelector('[data-act="layers"]'), layersPanel = host.querySelector('.layers-panel');
     let vb = { x: -15000, y: -11000, w: 30000, h: 22000 }, fitted = false;
+    // En mode paysage simulé, l'app est tournée de 90° : on ramène les coordonnées écran dans son repère.
+    const rot = () => host.ownerDocument.body.classList.contains('rotated');
+    const loc = (cx, cy) => (rot() ? { x: cy, y: win.innerWidth - cx } : { x: cx, y: cy });
+    function rectL() {
+      const r = svg.getBoundingClientRect();
+      return rot() ? { left: r.top, top: win.innerWidth - r.right, width: r.height, height: r.width } : r;
+    }
+    function renderLayers() {
+      const d = state.data, names = d ? d.layers.map((l) => l.name).sort() : [];
+      host.querySelectorAll('.geo-only').forEach((el) => { el.hidden = !names.length; });
+      layersPanel.innerHTML = `<div class="lp-all"><button data-act="lall">Tout afficher</button><button data-act="lnone">Tout masquer</button></div>` +
+        names.map((n) => `<label><input type="checkbox" data-layer="${esc(n)}"${settings.layersOff.includes(n) ? '' : ' checked'}> ${esc(n)}</label>`).join('');
+    }
     const setVB = () => svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 
     function ptsBox() {
@@ -817,11 +906,6 @@ function parseDXF(text) {
       let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
       state.pts.forEach((p) => { const X = p.x * 1000, Y = -p.y * 1000; a = Math.min(a, X); c = Math.max(c, X); b = Math.min(b, Y); d = Math.max(d, Y); });
       return { x: a, y: b, w: c - a, h: d - b };
-    }
-    function geoBox() {
-      const d = state.data; if (!d || !isFinite(d.ext.minX)) return ptsBox();
-      const k = unitFactor() * 1000;
-      return { x: d.ext.minX * k - settings.ox * 1000, y: -d.ext.maxY * k + settings.oy * 1000, w: (d.ext.maxX - d.ext.minX) * k, h: (d.ext.maxY - d.ext.minY) * k };
     }
     function fitTo(b, pad) {
       if (!b) return;
@@ -832,7 +916,8 @@ function parseDXF(text) {
     function refresh() {
       cbLabels.checked = settings.labels; cbGeo.checked = settings.geo;
       svg.classList.toggle('nolabels', !settings.labels); svg.classList.toggle('nogeo', !settings.geo);
-      const d = state.data; const k = unitFactor() * 1000;
+      renderLayers();
+      const d = state.shared ? null : state.data; const k = unitFactor() * 1000;
       const bb = ptsBox() || { x: -10000, y: -10000, w: 20000, h: 20000 };
       const span = Math.max(bb.w, bb.h, 8000);
       const ms = span / 110, fs = span / 70;
@@ -854,8 +939,8 @@ function parseDXF(text) {
         const X = p.x * 1000, Y = -p.y * 1000;
         let mk;
         if (p.sym === 'tri') mk = `<path class="mk" d="M0 ${-ms} L${ms * 0.9} ${ms * 0.6} L${-ms * 0.9} ${ms * 0.6}Z"/>`;
-        else if (p.sym === 'box') mk = `<rect class="mk" x="${-ms * 0.8}" y="${-ms * 0.8}" width="${ms * 1.6}" height="${ms * 1.6}"/><path class="mk-line" d="M${-ms * 0.8} ${-ms * 0.8}L${ms * 0.8} ${ms * 0.8}M${ms * 0.8} ${-ms * 0.8}L${-ms * 0.8} ${ms * 0.8}"/>`;
-        else if (p.sym === 'circ') mk = `<circle class="mk" r="${ms * 0.9}"/><circle class="mk-line" r="${ms * 0.4}"/>`;
+        else if (p.sym === 'box') mk = `<rect class="mk" x="${-ms * 0.8}" y="${-ms * 0.8}" width="${ms * 1.6}" height="${ms * 1.6}"/><path class="mk-line" d="M0 ${-ms * 0.8}V${ms * 0.8}M${-ms * 0.8} 0H${ms * 0.8}"/>`;
+        else if (p.sym === 'circ') mk = `<circle class="mk" r="${ms * 0.9}"/>`;
         else mk = `<circle class="mk" r="${ms * 0.7}"/>`;
         s += `<g class="pt ${symCls(p.sym)}${p.id === state.selected ? ' sel' : ''}" data-id="${p.id}" transform="translate(${X} ${Y})"><circle class="halo" r="${ms * 1.9}"/>${mk}<text class="lbl" font-size="${fs}" y="${-ms * 1.35}" text-anchor="middle">${esc(p.name)}</text></g>`;
       });
@@ -865,7 +950,7 @@ function parseDXF(text) {
     }
     function showSel() {
       const p = state.pts[state.selected];
-      selEl.innerHTML = p ? `<strong>${esc(p.name)}</strong> · X ${fmtM(p.x)} · Y ${fmtM(p.y)} m` : (state.demo ? 'Exemple' : esc(state.fileName));
+      selEl.innerHTML = p ? `<strong>${esc(p.name)}</strong> · X ${fmtM(p.x)} · Y ${fmtM(p.y)} m` : (state.demo ? 'Exemple' : esc(state.shared ? state.shared.n : state.fileName));
     }
     function select(id, center) {
       svg.querySelectorAll('.pt.sel').forEach((g) => g.classList.remove('sel'));
@@ -881,23 +966,24 @@ function parseDXF(text) {
       showSel();
     }
     // Zoom / déplacement
-    const upp = () => { const r = svg.getBoundingClientRect(); return Math.max(vb.w / r.width, vb.h / r.height); };
-    function toSvg(cx, cy) { const r = svg.getBoundingClientRect(), u = upp(); return { x: vb.x + vb.w / 2 + (cx - (r.left + r.width / 2)) * u, y: vb.y + vb.h / 2 + (cy - (r.top + r.height / 2)) * u }; }
-    function zoomAt(cx, cy, f) {
+    // Toutes les positions ci-dessous sont dans le repère de l'app (voir loc / rectL).
+    const upp = () => Math.max(vb.w / (svg.clientWidth || 1), vb.h / (svg.clientHeight || 1));
+    function toSvg(lx, ly) { const r = rectL(), u = upp(); return { x: vb.x + vb.w / 2 + (lx - (r.left + r.width / 2)) * u, y: vb.y + vb.h / 2 + (ly - (r.top + r.height / 2)) * u }; }
+    function zoomAt(lx, ly, f) {
       const nw = vb.w * f; if (nw < 500 || nw > 400000) return;
-      const p = toSvg(cx, cy); vb.x = p.x - (p.x - vb.x) * f; vb.y = p.y - (p.y - vb.y) * f; vb.w *= f; vb.h *= f; setVB();
+      const p = toSvg(lx, ly); vb.x = p.x - (p.x - vb.x) * f; vb.y = p.y - (p.y - vb.y) * f; vb.w *= f; vb.h *= f; setVB();
     }
-    svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015))); }, { passive: false });
+    svg.addEventListener('wheel', (e) => { e.preventDefault(); const l = loc(e.clientX, e.clientY); zoomAt(l.x, l.y, Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015))); }, { passive: false });
     const ptrs = new Map(); let moved = 0, downTarget = null, lastPinch = null;
     svg.addEventListener('pointerdown', (e) => {
       try { svg.setPointerCapture(e.pointerId); } catch (_) {}
-      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      ptrs.set(e.pointerId, loc(e.clientX, e.clientY));
       if (ptrs.size === 1) { moved = 0; downTarget = e.target.closest ? e.target.closest('.pt') : null; }
       lastPinch = null; svg.classList.add('dragging');
     });
     svg.addEventListener('pointermove', (e) => {
       const prev = ptrs.get(e.pointerId); if (!prev) return;
-      const cur = { x: e.clientX, y: e.clientY };
+      const cur = loc(e.clientX, e.clientY);
       if (ptrs.size === 1) {
         const u = upp(); vb.x -= (cur.x - prev.x) * u; vb.y -= (cur.y - prev.y) * u; setVB();
         moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
@@ -926,13 +1012,20 @@ function parseDXF(text) {
     };
     const select_ = (id) => select_cb(id);
     svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
-    svg.addEventListener('dblclick', (e) => zoomAt(e.clientX, e.clientY, 0.5));
+    svg.addEventListener('dblclick', (e) => { const l = loc(e.clientX, e.clientY); zoomAt(l.x, l.y, 0.5); });
 
+    const closeLayers = () => { layersPanel.hidden = true; layersBtn.setAttribute('aria-expanded', 'false'); };
+    host.ownerDocument.addEventListener('pointerdown', (e) => { if (!layersPanel.hidden && !e.target.closest('.layers-dd')) closeLayers(); });
     host.querySelector('.plan-bar').addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       const act = b.dataset.act;
       if (act === 'fit') fitTo(ptsBox(), 1500);
-      else if (act === 'all') fitTo(geoBox(), 1000);
+      else if (act === 'layers') { const open = layersPanel.hidden; layersPanel.hidden = !open; layersBtn.setAttribute('aria-expanded', String(open)); }
+      else if (act === 'lall' || act === 'lnone') {
+        settings.layersOff = act === 'lall' ? [] : state.data.layers.map((l) => l.name);
+        saveSettings(); plans.forEach((p) => p.refresh());
+        layersPanel.hidden = false;
+      }
       else if (act === 'fs') {
         const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
         if (req) Promise.resolve(req.call(wrap)).then(() => { try { const o = win.screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (_) {} }).catch(() => toast('Plein écran indisponible ici'));
@@ -943,7 +1036,10 @@ function parseDXF(text) {
       const act = e.target.dataset.act;
       if (act === 'labels') settings.labels = e.target.checked;
       if (act === 'geo') settings.geo = e.target.checked;
+      const lay = e.target.dataset.layer;
+      if (lay !== undefined) { settings.layersOff = settings.layersOff.filter((x) => x !== lay); if (!e.target.checked) settings.layersOff.push(lay); }
       saveSettings(); plans.forEach((p) => p.refresh());
+      if (lay !== undefined) layersPanel.hidden = false;
     });
     const api = { refresh, select, refit: () => fitTo(ptsBox(), 1500), resetFit: () => { fitted = false; } };
     refresh();
@@ -994,14 +1090,14 @@ function parseDXF(text) {
     $('setNameAttr').innerHTML = tags.map((t) => opt(t, settings.nameAttr)).join('');
     $('setTypeAttr').innerHTML = opt('', settings.typeAttr) + tags.map((t) => opt(t, settings.typeAttr)).join('');
     if (state.data) {
-      const catCount = {}, layCount = {};
+      const catCount = {};
       state.data.points.forEach((p) => {
         if (!p.attrs[settings.nameAttr]) return;
-        const c = p.attrs.Device_Type || '(sans catégorie)'; catCount[c] = (catCount[c] || 0) + 1; layCount[p.layer] = (layCount[p.layer] || 0) + 1;
+        const c = p.attrs.Device_Type || '(sans catégorie)'; catCount[c] = (catCount[c] || 0) + 1;
       });
-      $('setCats').innerHTML = Object.keys(catCount).sort().map((c) => `<label><input type="checkbox" data-cat="${esc(c)}"${settings.catsOff.includes(c) ? '' : ' checked'}> ${esc(c)} <small>${catCount[c]}</small></label>`).join('') || '<span class="hint">Aucune</span>';
-      const lays = new Set([...Object.keys(layCount), ...state.data.layers.map((l) => l.name)]);
-      $('setLayers').innerHTML = [...lays].sort().map((l) => `<label><input type="checkbox" data-layer="${esc(l)}"${settings.layersOff.includes(l) ? '' : ' checked'}> ${esc(l)} <small>${layCount[l] || ''}</small></label>`).join('');
+      $('setCats').innerHTML = Object.keys(catCount).sort().map((c) => `<label><input type="checkbox" data-cat="${esc(c)}"${settings.catsOff.includes(c) ? '' : ' checked'}> ${esc(catLabel(c))} <small>${catCount[c]}</small></label>`).join('') || '<span class="hint">Aucune</span>';
+    } else {
+      $('setCats').innerHTML = '<span class="hint">Projet reçu du PC : les réglages se font sur le PC.</span>';
     }
     $('setRules').innerHTML = settings.rules.map((r, i) => `<div class="rule"><input id="rulePat${i}" data-rule="${i}" value="${esc(r.pat)}" aria-label="Texte recherché"><select id="ruleSym${i}" data-rulesym="${i}" aria-label="Symbole">${Object.keys(SYMS).map((k) => `<option value="${k}"${k === r.sym ? ' selected' : ''}>${SYMS[k].ch}</option>`).join('')}</select></div>`).join('');
   }
@@ -1014,7 +1110,6 @@ function parseDXF(text) {
     else if (t.id === 'setNameAttr') settings.nameAttr = t.value;
     else if (t.id === 'setTypeAttr') settings.typeAttr = t.value;
     else if (t.dataset.cat !== undefined) { const c = t.dataset.cat; settings.catsOff = settings.catsOff.filter((x) => x !== c); if (!t.checked) settings.catsOff.push(c); }
-    else if (t.dataset.layer !== undefined) { const c = t.dataset.layer; settings.layersOff = settings.layersOff.filter((x) => x !== c); if (!t.checked) settings.layersOff.push(c); }
     else if (t.dataset.rule !== undefined) { settings.rules = settings.rules.map((r) => Object.assign({}, r)); settings.rules[+t.dataset.rule].pat = t.value; }
     else if (t.dataset.rulesym !== undefined) { settings.rules = settings.rules.map((r) => Object.assign({}, r)); settings.rules[+t.dataset.rulesym].sym = t.value; }
     saveSettings(); state.selected = -1; rebuild(t.id === 'setNameAttr');
@@ -1071,7 +1166,7 @@ function parseDXF(text) {
     renderTable(); renderLegend(); renderSettings();
     $('selInfo').innerHTML = selText(state.pts[state.selected]);
     $('bannerHost').innerHTML = state.demo ? '<div class="banner">Exemple fictif. Importe ton plan en .dxf (bouton en haut, ou glisse le fichier sur la page) pour obtenir ton tableau.</div>' : '';
-    setChip(state.demo ? 'Exemple' : state.fileName + ' · ' + state.data.version);
+    setChip(state.demo ? 'Exemple' : state.shared ? state.shared.n + ' · reçu du PC' : state.fileName + ' · ' + state.data.version);
     plans.forEach((p) => { p.resetFit(); p.refresh(); });
   }
 
@@ -1087,17 +1182,84 @@ function parseDXF(text) {
 
   // ---------- Application installable (PWA) ----------
   const hosted = isTop && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname));
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
   if (hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  let installEvt = null;
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('btnInstall').hidden = false; });
-  window.addEventListener('appinstalled', () => { $('btnInstall').hidden = true; toast('Traçage est installé'); });
-  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (hosted && isIOS && !standalone) $('btnInstall').hidden = false;
-  $('btnInstall').addEventListener('click', async () => {
-    if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('btnInstall').hidden = true; }
-    else if (isIOS) toast("Dans Safari : bouton Partager, puis « Sur l'écran d'accueil »");
+
+  // ---------- Zoom du tableau (PC) ----------
+  function applyZoom() {
+    const z = Math.round((settings.tz || 1) * 10) / 10;
+    $('tableHost').style.setProperty('--tz', z);
+    $('btnZoomReset').textContent = Math.round(z * 100) + ' %';
+  }
+  const setZoom = (z) => { settings.tz = Math.min(2, Math.max(0.6, Math.round(z * 10) / 10)); saveSettings(); applyZoom(); centerTable(); };
+  $('btnZoomIn').addEventListener('click', () => setZoom((settings.tz || 1) + 0.1));
+  $('btnZoomOut').addEventListener('click', () => setZoom((settings.tz || 1) - 0.1));
+  $('btnZoomReset').addEventListener('click', () => setZoom(1));
+  applyZoom();
+
+  // ---------- Paysage / Portrait (téléphone) ----------
+  $('btnRotate').addEventListener('click', () => {
+    const on = document.body.classList.toggle('rotated');
+    $('btnRotate').textContent = on ? '⟳ Portrait' : '⟳ Paysage';
+    requestAnimationFrame(() => { if (inlinePlan) inlinePlan.refit(); centerTable(); });
   });
+
+  // ---------- Envoi au téléphone par QR code ----------
+  const b64u = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const unb64u = (str) => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/')); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
+  async function pipe(bytes, Stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new Stream('deflate-raw'))).arrayBuffer()); }
+  async function encodeProject(withTypes) {
+    const types = [];
+    const tIdx = (t) => { if (!withTypes) return 0; let i = types.indexOf(t); if (i < 0) { types.push(t); i = types.length - 1; } return i; };
+    const obj = { v: 1, n: state.demo ? 'Exemple' : (state.shared ? state.shared.n : state.fileName), t: types,
+      p: state.pts.map((p) => [p.name, Math.round(p.x * 1000), Math.round(p.y * 1000), p.sym, tIdx(p.type || p.model || '')]) };
+    const raw = new TextEncoder().encode(JSON.stringify(obj));
+    if (typeof CompressionStream === 'function') return 'z' + b64u(await pipe(raw, CompressionStream));
+    return 'j' + b64u(raw);
+  }
+  async function decodeProject(code) {
+    let bytes = unb64u(code.slice(1));
+    if (code[0] === 'z') bytes = await pipe(bytes, DecompressionStream);
+    const obj = JSON.parse(new TextDecoder().decode(bytes));
+    if (!obj || !Array.isArray(obj.p)) throw new Error('format');
+    return obj;
+  }
+  function appBase() { return /github\.io$/.test(location.hostname) ? location.origin + location.pathname : APP_URL; }
+  $('btnSend').addEventListener('click', async () => {
+    if (typeof window.qrcode !== 'function') { toast('Le générateur de QR code ne s\'est pas chargé : vérifie la connexion internet.'); return; }
+    if (!state.pts.length) { toast('Aucun point à envoyer'); return; }
+    let svg = null, url = '';
+    for (const withTypes of [true, false]) {
+      url = appBase() + '#p=' + await encodeProject(withTypes);
+      try { const qr = window.qrcode(0, 'L'); qr.addData(url, 'Byte'); qr.make(); svg = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); break; } catch (e) { svg = null; }
+    }
+    if (!svg) { toast('Trop de points pour un seul QR code'); return; }
+    $('qrBox').innerHTML = svg;
+    $('qrInfo').textContent = `${state.pts.length} points · ${state.demo ? 'Exemple' : (state.shared ? state.shared.n : state.fileName)}. Le fond de plan détaillé reste sur le PC : le téléphone affiche les points, les axes et les noms.`;
+    $('sendModal').hidden = false; $('btnSendClose').focus();
+  });
+  const closeSend = () => { $('sendModal').hidden = true; };
+  $('btnSendClose').addEventListener('click', closeSend);
+  $('sendModal').addEventListener('click', (e) => { if (e.target === $('sendModal')) closeSend(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sendModal').hidden) closeSend(); });
+
+  function useShared(obj, announce) {
+    state.shared = obj; state.data = null; state.demo = false; state.selected = -1; state.fileName = obj.n;
+    rebuild();
+    if (announce) toast(`Projet reçu : ${obj.p.length} points`);
+  }
+  async function loadSharedFromUrl() {
+    const m = location.hash.match(/^#p=([zj][A-Za-z0-9_-]+)$/);
+    if (!m) return false;
+    try {
+      const obj = await decodeProject(m[1]);
+      try { localStorage.setItem('tracage.project', JSON.stringify(obj)); } catch (e) {}
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      useShared(obj, true);
+      return true;
+    } catch (e) { showError("Le QR code n'a pas pu être lu. Réaffiche-le sur le PC et scanne-le à nouveau."); return false; }
+  }
+  window.addEventListener('hashchange', loadSharedFromUrl);
+
   // Ouvrir un .dxf directement avec l'app installée (« Ouvrir avec » sur ordinateur)
   if ('launchQueue' in window) {
     window.launchQueue.setConsumer(async (params) => {
@@ -1123,10 +1285,17 @@ function parseDXF(text) {
     const d = rect(-11000, 0, 11000, 9800) + rect(-14000, -500, -11000, 9800) + rect(11000, -500, 14000, 9800) + rect(-9000, -9500, 9000, 0);
     return { version: 'exemple', unit: 0.001, points: pts, layers: [{ name: 'EXEMPLE_SCENE', d, count: 4 }], ext: { minX: -14000, minY: -9500, maxX: 14000, maxY: 9800 }, tagCounts: { Unit_Number: pts.length, Symbol_Name: pts.length, Device_Type: pts.length } };
   }
-  state.data = demoData();
-  if (!state.data.tagCounts[settings.nameAttr]) autoPick(state.data, false);
-  const savedCats = settings.catsOff; settings.catsOff = [];
-  rebuild();
-  settings.catsOff = savedCats;
+  // Démarrage : projet reçu par QR code, sinon dernier projet reçu, sinon exemple.
+  (async () => {
+    if (await loadSharedFromUrl()) return;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('tracage.project') || 'null'); } catch (e) {}
+    if (saved && Array.isArray(saved.p)) { useShared(saved, false); return; }
+    state.data = demoData();
+    if (!state.data.tagCounts[settings.nameAttr]) autoPick(state.data, false);
+    const savedCats = settings.catsOff; settings.catsOff = [];
+    rebuild();
+    settings.catsOff = savedCats;
+  })();
 })();
 </script>
